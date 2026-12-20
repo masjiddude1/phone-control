@@ -20,7 +20,7 @@ import java.net.URL
  */
 object Updater {
     const val REPO = "masjiddude1/phone-control"
-    private const val BASE = "https://github.com/$REPO/releases/latest/download"
+    private const val BASE = "https://raw.githubusercontent.com/$REPO/main/updates"
 
     @Volatile var pendingUntil = 0L      // while > now, auto-confirm installer screens
     @Volatile var status = "Up to date"
