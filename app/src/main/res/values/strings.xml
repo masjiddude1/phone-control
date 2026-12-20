@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">Lets an AI assistant you connect read the screen, tap, swipe and type on this phone. Only requests carrying your secret key are accepted. Turn this off at any time to cut off all control.</string>
+</resources>
