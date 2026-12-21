@@ -33,6 +33,17 @@
             android:taskAffinity="com.phonecontrol.mcp.fill"
             android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
 
+        <service
+            android:name=".PauseTile"
+            android:exported="true"
+            android:icon="@android:drawable/ic_menu_view"
+            android:label="AI control"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <receiver android:name=".InstallReceiver" android:exported="false" />
         <receiver android:name=".ApprovalReceiver" android:exported="false" />
 

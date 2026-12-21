@@ -56,6 +56,10 @@ class ControlService : AccessibilityService() {
 
     /** While an update is installing, tap through the installer's confirmation screens by itself. */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            try { Notes.capture(this, event) } catch (_: Exception) {}
+            return
+        }
         if (event == null || System.currentTimeMillis() > Updater.pendingUntil) return
         if (System.currentTimeMillis() - lastAutoClick < 1200) return
         val pkg = event.packageName?.toString() ?: return

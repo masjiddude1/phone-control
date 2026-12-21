@@ -126,6 +126,9 @@ class McpHandler(private val svc: ControlService) {
             JSONObject().put("app", p("string", "App name or package")), listOf("app")))
         put(tool("open_url", "Open a web link or deep link on the phone.",
             JSONObject().put("url", p("string", "https://... or app link")), listOf("url")))
+        put(tool("read_notifications", "Read recent notifications (texts, messages, app alerts) without opening apps. Newest first. Sign-in codes are hidden.",
+            JSONObject().put("limit", p("integer", "How many, default 20"))
+                .put("app", p("string", "Optional: only this app, e.g. Messages or WhatsApp")), readOnly = true))
         put(tool("list_apps", "List installed apps that can be opened.", readOnly = true))
         put(tool("change_setting", "Change one of Phone Control's own settings. The owner gets an Approve/Deny notification on the phone; nothing changes unless they tap Approve (waits up to 2 minutes).",
             JSONObject().put("setting", enumP("Which setting", "pause_control", "new_secret_key", "restart_connection"))
@@ -153,7 +156,7 @@ class McpHandler(private val svc: ControlService) {
         }
         val fg = svc.foregroundPackage()
         val leaving = name == "press_key" && a.optString("key") in listOf("back", "home", "recents")
-        if (!leaving && name != "list_apps" && name != "wait" && name != "update_app" && Guard.isBlocked(svc, fg)) {
+        if (!leaving && name != "list_apps" && name != "read_notifications" && name != "wait" && name != "update_app" && Guard.isBlocked(svc, fg)) {
             Prefs.addLog("Refused: protected app on screen")
             return fail("A banking/payment/finance app is on screen. The phone blocks AI access to these apps completely. Only press_key back/home is allowed here.")
         }
@@ -216,6 +219,7 @@ class McpHandler(private val svc: ControlService) {
                 "press_key" -> if (svc.pressKey(a.getString("key"))) ok("Pressed ${a.getString("key")}.") else fail("That key is not supported on this phone.")
                 "open_app" -> svc.openApp(a.getString("app"))?.let { ok("Opened $it.") } ?: fail("No installed app matches \"${a.getString("app")}\". Try list_apps.")
                 "open_url" -> { svc.openUrl(a.getString("url")); ok("Opened link.") }
+                "read_notifications" -> ok(Notes.recent(a.optInt("limit", 20).coerceIn(1, 60), a.optString("app", "")))
                 "list_apps" -> ok(svc.launchableApps().joinToString("\n") { "${it.first} — ${it.second}" })
                 "update_app" -> ok(Updater.checkAndInstall(svc))
                 "change_setting" -> {
