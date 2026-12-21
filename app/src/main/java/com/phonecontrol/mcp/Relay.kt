@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
  * and the address (https://<relay>/mcp/<key>) never changes.
  */
 object Relay {
-    const val DEFAULT_URL = "RELAY_URL_PLACEHOLDER"
+    const val DEFAULT_URL = "https://phone-control-relay.vercel.app"
 
     @Volatile var status = "Not started"
         private set
