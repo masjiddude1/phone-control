@@ -162,6 +162,42 @@ class ControlService : AccessibilityService() {
         try { nm.notify(8, n) } catch (_: SecurityException) {}
     }
 
+    /** True if a password box is on screen. */
+    fun passwordFieldVisible(): Boolean {
+        fun has(n: AccessibilityNodeInfo?, d: Int): Boolean {
+            if (n == null || d > 40) return false
+            if (n.isPassword && n.isVisibleToUser) return true
+            for (i in 0 until n.childCount) if (has(n.getChild(i), d + 1)) return true
+            return false
+        }
+        return try { windows.any { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && has(it.root, 0) } } catch (_: Exception) { has(rootInActiveWindow, 0) }
+    }
+
+    /** Screen areas the AI may not touch while signing in: the keyboard (inline login suggestions) and password-manager popups. */
+    fun ownerOnlyAreas(): List<Rect> = try {
+        windows.filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD || Guard.isAutofill(it.root?.packageName?.toString()) }
+            .map { Rect().also { r -> it.getBoundsInScreen(r) } }
+    } catch (_: Exception) { emptyList() }
+
+    fun inOwnerOnlyArea(x: Float, y: Float): Boolean =
+        passwordFieldVisible() && ownerOnlyAreas().any { it.contains(x.toInt(), y.toInt()) }
+
+    /** Focus the first empty sign-in box so the phone's password manager offers the saved login. */
+    fun focusLoginField() {
+        val root = rootInActiveWindow ?: return
+        val fields = ArrayList<AccessibilityNodeInfo>()
+        fun walk(n: AccessibilityNodeInfo?, d: Int) {
+            if (n == null || d > 40) return
+            if (n.isEditable && n.isVisibleToUser) fields.add(n)
+            for (i in 0 until n.childCount) walk(n.getChild(i), d + 1)
+        }
+        walk(root, 0)
+        val pw = fields.indexOfFirst { it.isPassword }
+        val target = if (pw > 0) fields[pw - 1].takeIf { it.text.isNullOrEmpty() } ?: fields[pw] else fields.firstOrNull() ?: return
+        target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        clickNode(target)
+    }
+
     fun currentApp(): String {
         val root = rootInActiveWindow ?: return "unknown"
         val pkg = root.packageName?.toString() ?: return "unknown"
@@ -202,6 +238,7 @@ class ControlService : AccessibilityService() {
         for ((kind, root) in roots) {
             if (kind == "keyboard") { sb.append("-- keyboard is open --\n"); continue }
             if (Guard.isBlocked(this, root.packageName?.toString())) { sb.append("-- protected app (hidden from AI) --\n"); continue }
+            if (Guard.isAutofill(root.packageName?.toString())) { sb.append("-- saved-login picker (owner only) --\n"); continue }
             sb.append("-- $kind window: ${appLabel(root.packageName?.toString() ?: "?")} --\n")
             fun walk(n: AccessibilityNodeInfo, depth: Int) {
                 if (next > 450) return

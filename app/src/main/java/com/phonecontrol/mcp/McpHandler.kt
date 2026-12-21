@@ -130,7 +130,7 @@ class McpHandler(private val svc: ControlService) {
         put(tool("change_setting", "Change one of Phone Control's own settings. The owner gets an Approve/Deny notification on the phone; nothing changes unless they tap Approve (waits up to 2 minutes).",
             JSONObject().put("setting", enumP("Which setting", "pause_control", "new_secret_key", "restart_connection"))
                 .put("reason", p("string", "One short sentence shown to the owner explaining why")), listOf("setting", "reason")))
-        put(tool("ask_user_to_sign_in", "When a screen needs a password, PIN or authenticator code, call this. The owner gets a notification, signs in themselves, and taps Done; then continue (waits up to 5 minutes).",
+        put(tool("ask_user_to_sign_in", "When a screen needs a password, PIN or authenticator code, call this. The phone opens the login box, the owner taps their saved login (one fingerprint), and this returns once they're signed in (waits up to 5 minutes). You never see or choose the password.",
             JSONObject().put("app", p("string", "App or site that needs sign-in"))
                 .put("reason", p("string", "What you're trying to do there")), listOf("app")))
         put(tool("update_app", "Check GitHub for a newer version of this Phone Control app and install it right away. The connection drops for a few seconds while it restarts."))
@@ -158,6 +158,17 @@ class McpHandler(private val svc: ControlService) {
         val changing = name !in listOf("read_screen", "screenshot", "list_apps", "wait", "update_app", "press_key", "open_app", "open_url")
         if (changing && Guard.isSelf(svc, fg)) {
             return fail("The Phone Control app's own settings can only be changed by the phone's owner. Press home or back to leave it.")
+        }
+        val guardMsg = "Only the owner can pick a saved login. Call ask_user_to_sign_in instead."
+        when (name) {
+            "tap" -> if (svc.inOwnerOnlyArea(a.optDouble("x").toFloat(), a.optDouble("y").toFloat())) return fail(guardMsg)
+            "long_press" -> if (!a.has("element_id") && svc.inOwnerOnlyArea(a.optDouble("x").toFloat(), a.optDouble("y").toFloat())) return fail(guardMsg)
+            "swipe" -> if (svc.inOwnerOnlyArea(a.optDouble("x1").toFloat(), a.optDouble("y1").toFloat()) ||
+                svc.inOwnerOnlyArea(a.optDouble("x2").toFloat(), a.optDouble("y2").toFloat())) return fail(guardMsg)
+            "tap_element" -> svc.node(a.optInt("element_id"))?.let { n ->
+                val (x, y) = svc.nodeCenter(n)
+                if (svc.inOwnerOnlyArea(x, y)) return fail(guardMsg)
+            }
         }
         if (name == "open_app") {
             val pkg = svc.resolveApp(a.optString("app"))
@@ -233,13 +244,21 @@ class McpHandler(private val svc: ControlService) {
                 "ask_user_to_sign_in" -> {
                     val app = a.getString("app")
                     Prefs.addLog("Asked owner to sign in: $app")
-                    val ans = Approvals.ask(svc, "Sign in needed: $app",
-                        "Claude is ${a.optString("reason", "working").ifBlank { "working" }} and reached a sign-in. Open the phone, sign in yourself (password, fingerprint or authenticator code), then tap Done.",
-                        listOf("Done" to "done", "Cancel" to "cancel"), 300)
+                    svc.focusLoginField()
+                    var sawPassword = false
+                    val ans =Approvals.ask(svc, "Sign in to $app",
+                        "Open your phone and tap your saved login (fingerprint if asked). Claude continues by itself once you're in. " +
+                        "No saved login? Type it yourself, then tap Done.",
+                        listOf("Done" to "done", "Cancel" to "cancel"), 300,
+                        autoDone = {
+                            val visible = svc.passwordFieldVisible()
+                            if (visible) sawPassword = true
+                            sawPassword && !visible
+                        })
                     when (ans) {
-                        "done" -> ok("The owner says they signed in. Call read_screen and continue.")
+                        "done" -> ok("Signed in by the owner. Call read_screen and continue.")
                         "cancel" -> fail("The owner cancelled. Stop this task and tell them.")
-                        else -> fail("No answer within 5 minutes. Stop and tell the owner a sign-in is needed.")
+                        else -> fail("No sign-in within 5 minutes. Stop and tell the owner a sign-in is needed.")
                     }
                 }
                 "wait" -> { Thread.sleep(a.optLong("ms", 1000).coerceIn(0, 10_000)); ok("Waited.") }

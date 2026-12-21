@@ -25,7 +25,8 @@ object Approvals {
     @Volatile var waiting = 0   // >0 while a question is open
 
     /** Shows a notification with the given buttons and blocks until one is tapped or it times out. */
-    fun ask(ctx: Context, title: String, body: String, buttons: List<Pair<String, String>>, timeoutSec: Long): String? {
+    fun ask(ctx: Context, title: String, body: String, buttons: List<Pair<String, String>>, timeoutSec: Long,
+            autoDone: (() -> Boolean)? = null): String? {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Requests from the AI", NotificationManager.IMPORTANCE_HIGH))
         val id = nextId.getAndIncrement()
@@ -45,7 +46,15 @@ object Approvals {
         try { nm.notify(id, b.build()) } catch (_: SecurityException) { return null }
         waiting++
         try {
-            latch.await(timeoutSec, TimeUnit.SECONDS)
+            if (autoDone == null) latch.await(timeoutSec, TimeUnit.SECONDS)
+            else {
+                val end = System.currentTimeMillis() + timeoutSec * 1000
+                var streak = 0
+                while (System.currentTimeMillis() < end && !latch.await(1, TimeUnit.SECONDS)) {
+                    streak = if (try { autoDone() } catch (_: Exception) { false }) streak + 1 else 0
+                    if (streak >= 3) { answers[id] = "done"; break }
+                }
+            }
         } finally {
             waiting--
             latches.remove(id)

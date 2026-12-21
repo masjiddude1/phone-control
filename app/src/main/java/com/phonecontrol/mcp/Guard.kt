@@ -29,6 +29,14 @@ object Guard {
         return blockedWords.any { label.contains(it) }
     }
 
+    /** Password managers / autofill providers: only the owner may pick a saved login. */
+    private val autofillPackages = listOf(
+        "com.google.android.gms", "com.x8bit.bitwarden", "com.samsung.android.samsungpass", "com.lastpass",
+        "com.agilebits.onepassword", "com.dashlane", "keepass", "com.kunzisoft", "com.callpod.android_apps.keeper",
+        "com.nordpass", "com.avira.passwordmanager", "proton.android.pass", "com.enpass"
+    )
+    fun isAutofill(pkg: String?) = pkg != null && autofillPackages.any { pkg.startsWith(it) || pkg.contains(it) }
+
     /** The Phone Control app itself: the AI may look but never change its settings. */
     fun isSelf(ctx: Context, pkg: String?) = pkg == ctx.packageName
 
