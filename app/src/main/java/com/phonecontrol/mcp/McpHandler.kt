@@ -252,7 +252,8 @@ class McpHandler(private val svc: ControlService) {
                     val site = svc.browserSite()
                     val label = if (site != null) "$appName: $site" else appName
                     val target = if (site != null) "web:$site" else pkg
-                    val n = Vault.recordAttempt(target)
+                    // Only password fills count as tries (an email-only first page doesn't).
+                    val n = if (pw != null) Vault.recordAttempt(target) else 0
                     if (n > 2) {
                         svc.notifyOwner("Sign-in to $label failed twice", "Claude stopped trying. Check the saved login in Phone Control, or sign in yourself.")
                         Prefs.addLog("Stopped: 2 failed sign-ins to $label")
