@@ -38,6 +38,7 @@ class ControlService : AccessibilityService() {
     }
 
     private var server: HttpServer? = null
+    var mcpHandler: McpHandler? = null
 
     /** element id -> node, from the most recent read_screen. */
     @Volatile private var snapshot: Map<Int, AccessibilityNodeInfo> = emptyMap()
@@ -47,7 +48,8 @@ class ControlService : AccessibilityService() {
         instance = this
         startServer()
         Tunnel.onChange = { updateNotification() }
-        Tunnel.start(this)
+        Relay.onChange = { updateNotification() }
+        if (Relay.configured(this)) Relay.start(this, mcpHandler!!) else Tunnel.start(this)
         Updater.startLoop(this)
         Prefs.addLog("Service started (v${Updater.currentVersion(this)})")
     }
@@ -92,6 +94,8 @@ class ControlService : AccessibilityService() {
         server = null
         Tunnel.onChange = null
         Tunnel.stop()
+        Relay.onChange = null
+        Relay.stop()
         instance = null
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIF_ID)
         super.onDestroy()
@@ -101,6 +105,7 @@ class ControlService : AccessibilityService() {
         server?.stop()
         val port = Prefs.port(this)
         val mcp = McpHandler(this)
+        mcpHandler = mcp
         server = HttpServer(port) { req -> mcp.handle(req) }.also {
             try { it.start() } catch (e: Exception) { Prefs.addLog("Server failed: ${e.message}") }
         }
@@ -117,6 +122,7 @@ class ControlService : AccessibilityService() {
             .setContentTitle(if (on) "AI control is ON" else "AI control is paused")
             .setContentText(when {
                 !on -> "Requests are being refused."
+                Relay.configured(this) -> "Connection: ${Relay.status}"
                 Tunnel.url.isEmpty() -> "Connection: ${Tunnel.status}"
                 else -> "Online. Tap to open and copy your address."
             })

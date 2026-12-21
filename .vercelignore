@@ -1,0 +1,6 @@
+app/
+updates/
+tools/
+gradle*
+*.kts
+*.properties

@@ -37,6 +37,9 @@ object Prefs {
     fun tunnelUrl(ctx: Context): String = sp(ctx).getString(KEY_TUNNEL, "") ?: ""
     fun setTunnelUrl(ctx: Context, url: String) = sp(ctx).edit().putString(KEY_TUNNEL, url).apply()
 
+    fun relayUrl(ctx: Context): String = sp(ctx).getString("relay_url", "") ?: ""
+    fun setRelayUrl(ctx: Context, url: String) = sp(ctx).edit().putString("relay_url", url).apply()
+
     private fun newToken(): String {
         val chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
         val rnd = SecureRandom()

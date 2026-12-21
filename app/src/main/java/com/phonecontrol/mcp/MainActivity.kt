@@ -100,11 +100,11 @@ class MainActivity : Activity() {
         }
         c3.addView(urlText)
         c3.addView(button("Copy address") {
-            if (Tunnel.url.isEmpty()) Toast.makeText(this, "Not online yet. Wait a few seconds.", Toast.LENGTH_SHORT).show()
+            if (!Relay.configured(this) && Tunnel.url.isEmpty()) Toast.makeText(this, "Not online yet. Wait a few seconds.", Toast.LENGTH_SHORT).show()
             else copy(connectorUrl())
         })
         c3.addView(text("In Claude: Settings → Connectors → Add custom connector → paste. " +
-            "The address changes if the phone restarts or the service turns off, so re-paste it then. " +
+            "This address is permanent. " +
             "It contains your secret key, so don't share it.", 13f, muted))
         c3.addView(button("New secret key") { confirmRegenerate() })
 
@@ -203,13 +203,15 @@ class MainActivity : Activity() {
     }
 
     private fun connectorUrl(): String {
-        return "${Tunnel.url}/mcp/${Prefs.token(this)}"
+        val base = if (Relay.configured(this)) Relay.base(this) else Tunnel.url
+        return "$base/mcp/${Prefs.token(this)}"
     }
 
     private fun refreshUrl() {
         val running = ControlService.instance != null
-        tunnelStatus.text = if (!running) "Turn on the service first." else "Connection: ${Tunnel.status}"
-        urlText.text = if (Tunnel.url.isEmpty()) "(waiting for address…)" else connectorUrl()
+        val relay = Relay.configured(this)
+        tunnelStatus.text = if (!running) "Turn on the service first." else "Connection: ${if (relay) Relay.status else Tunnel.status}"
+        urlText.text = if (!relay && Tunnel.url.isEmpty()) "(waiting for address…)" else connectorUrl()
     }
 
     private fun refreshLog() {
