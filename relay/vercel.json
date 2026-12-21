@@ -1,0 +1,4 @@
+{
+  "rewrites": [{ "source": "/mcp/:token", "destination": "/api/mcp?token=:token" }],
+  "functions": { "api/*.js": { "maxDuration": 60 } }
+}
