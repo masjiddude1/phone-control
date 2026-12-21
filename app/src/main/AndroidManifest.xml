@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <queries>
+        <package android:name="com.anthropic.claude" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -17,7 +18,7 @@
         android:label="Phone Control"
         android:icon="@drawable/ic_launcher"
         android:allowBackup="false"
-        android:extractNativeLibs="true">
+>
 
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -42,6 +43,29 @@
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
+        </service>
+
+        <service
+            android:name=".PhoneAssistService"
+            android:exported="true"
+            android:label="Phone Control (opens Claude)"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/assist_service" />
+        </service>
+        <service
+            android:name=".PhoneAssistSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service
+            android:name=".PhoneAssistRecognitionService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+            <meta-data android:name="android.speech" android:resource="@xml/recognition_service" />
         </service>
 
         <receiver android:name=".InstallReceiver" android:exported="false" />

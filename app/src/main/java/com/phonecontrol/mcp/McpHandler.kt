@@ -12,7 +12,8 @@ class McpHandler(private val svc: ControlService) {
 
     private val instructions = """
         You are controlling a real Android phone that belongs to the user.
-        Typical loop: read_screen -> act (tap_element / type_text / scroll / press_key) -> read_screen again to confirm.
+        Typical loop: read_screen once, then act (tap_element / type_text / scroll / press_key). Every action returns the
+        updated screen with fresh element ids, so you don't need to call read_screen after actions.
         Prefer tap_element with ids from the latest read_screen; ids change after every read_screen.
         Use screenshot when the layout or images matter, or read_screen shows too little (games, maps, canvas apps).
         Banking, payment, crypto and investing apps are blocked by the phone; don't try to work around that.
@@ -148,7 +149,22 @@ class McpHandler(private val svc: ControlService) {
     private fun ok(text: String) = JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", text)))
     private fun fail(text: String) = ok(text).put("isError", true)
 
+    private val actionTools = setOf("tap", "tap_element", "long_press", "swipe", "scroll", "type_text",
+        "press_key", "open_app", "open_url", "fill_saved_login")
+
+    /** Runs a tool; after a successful action, attaches the new screen so no extra read_screen is needed. */
     private fun callTool(name: String, a: JSONObject): JSONObject {
+        val r = runTool(name, a)
+        if (name in actionTools && !r.optBoolean("isError") && Approvals.waiting == 0) {
+            try {
+                svc.waitForIdle()
+                r.getJSONArray("content").put(JSONObject().put("type", "text").put("text", "\n— Screen now —\n" + svc.readScreen()))
+            } catch (_: Exception) {}
+        }
+        return r
+    }
+
+    private fun runTool(name: String, a: JSONObject): JSONObject {
         if (!Prefs.enabled(svc)) return fail("AI control is paused on the phone. The user must turn it back on in the Phone Control app.")
         Prefs.addLog(describe(name, a))
         if (Approvals.waiting > 0 && name !in listOf("wait", "read_screen", "list_apps")) {

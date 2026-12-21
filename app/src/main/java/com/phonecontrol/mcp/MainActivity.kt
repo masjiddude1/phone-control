@@ -108,6 +108,16 @@ class MainActivity : Activity() {
             "It contains your secret key, so don't share it.", 13f, muted))
         c3.addView(button("New secret key") { confirmRegenerate() })
 
+        // --- Power button
+        val cp = card(root, "Hold power to talk to Claude")
+        cp.addView(text("Make Phone Control your digital assistant: holding the power button then opens the Claude app. " +
+            "Tap the microphone and say what you want done. If your phone's power button opens a power menu instead, " +
+            "turn on \u201cHold for assistant\u201d in Settings \u2192 System \u2192 Gestures \u2192 Press & hold power button.", 13f, muted))
+        cp.addView(button("Choose digital assistant") {
+            try { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+        })
+
         // --- Saved logins
         val cv = card(root, "Saved logins")
         vaultList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

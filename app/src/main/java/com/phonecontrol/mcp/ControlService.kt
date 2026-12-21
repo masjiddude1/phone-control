@@ -57,7 +57,17 @@ class ControlService : AccessibilityService() {
     private var lastAutoClick = 0L
 
     /** While an update is installing, tap through the installer's confirmation screens by itself. */
+    @Volatile private var lastUiEvent = 0L
+
+    /** Waits until the screen stops changing (max 2.5 s) so the AI sees the result of its action. */
+    fun waitForIdle() {
+        val start = System.currentTimeMillis()
+        Thread.sleep(300)
+        while (System.currentTimeMillis() - start < 2500 && System.currentTimeMillis() - lastUiEvent < 350) Thread.sleep(100)
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event != null && event.eventType != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) lastUiEvent = System.currentTimeMillis()
         if (event?.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             try { Notes.capture(this, event) } catch (_: Exception) {}
             return
