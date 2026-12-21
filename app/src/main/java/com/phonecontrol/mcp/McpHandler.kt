@@ -130,6 +130,8 @@ class McpHandler(private val svc: ControlService) {
         put(tool("change_setting", "Change one of Phone Control's own settings. The owner gets an Approve/Deny notification on the phone; nothing changes unless they tap Approve (waits up to 2 minutes).",
             JSONObject().put("setting", enumP("Which setting", "pause_control", "new_secret_key", "restart_connection"))
                 .put("reason", p("string", "One short sentence shown to the owner explaining why")), listOf("setting", "reason")))
+        put(tool("fill_saved_login", "At a sign-in screen, ask the owner to fill a login from their Phone Control vault. They pick it and approve with a fingerprint; the app types the username/password for you (you never see them). Then tap the sign-in button yourself. Limited to 2 tries per app per 15 minutes.",
+            JSONObject().put("reason", p("string", "What you're signing in for"))))
         put(tool("ask_user_to_sign_in", "When a screen needs a password, PIN or authenticator code, call this. The phone opens the login box, the owner taps their saved login (one fingerprint), and this returns once they're signed in (waits up to 5 minutes). You never see or choose the password.",
             JSONObject().put("app", p("string", "App or site that needs sign-in"))
                 .put("reason", p("string", "What you're trying to do there")), listOf("app")))
@@ -240,6 +242,29 @@ class McpHandler(private val svc: ControlService) {
                         "no" -> { Prefs.addLog("Owner denied: $setting"); fail("The owner denied this.") }
                         else -> fail("No answer within 2 minutes; nothing was changed.")
                     }
+                }
+                "fill_saved_login" -> {
+                    if (!Vault.supported) return fail("Saved logins need Android 11+. Use ask_user_to_sign_in.")
+                    val pkg = fg ?: return fail("Can't tell which app is open.")
+                    val (u, pw) = svc.loginFields()
+                    if (u == null && pw == null) return fail("No sign-in boxes on screen. Open the login screen first.")
+                    val appName = try { svc.packageManager.getApplicationLabel(svc.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg }
+                    val site = svc.browserSite()
+                    val label = if (site != null) "$appName: $site" else appName
+                    val target = if (site != null) "web:$site" else pkg
+                    val n = Vault.recordAttempt(target)
+                    if (n > 2) {
+                        svc.notifyOwner("Sign-in to $label failed twice", "Claude stopped trying. Check the saved login in Phone Control, or sign in yourself.")
+                        Prefs.addLog("Stopped: 2 failed sign-ins to $label")
+                        return fail("Two sign-in attempts to $label already failed in the last 15 minutes. Stop; the owner has been notified.")
+                    }
+                    Prefs.addLog("Asked owner to fill a login for $label")
+                    Approvals.waiting++
+                    val r = try { Vault.requestFill(svc, target, label) } finally { Approvals.waiting-- }
+                    if (r == null) return fail("The owner cancelled or didn't approve. Stop and tell them.")
+                    val did = svc.fillLogin(r.username, r.password)
+                    if (did.isEmpty()) fail("Approved, but the sign-in boxes were gone. Go back to the login screen and try again.")
+                    else ok("Filled the $did. Now tap the sign-in/next button, then read_screen to check it worked.")
                 }
                 "ask_user_to_sign_in" -> {
                     val app = a.getString("app")

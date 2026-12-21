@@ -198,6 +198,73 @@ class ControlService : AccessibilityService() {
         clickNode(target)
     }
 
+    /** In a browser, the site shown in the address bar (e.g. "instagram.com"), else null. */
+    fun browserSite(): String? {
+        val root = rootInActiveWindow ?: return null
+        val ids = listOf("url_bar", "mozac_browser_toolbar_url_view", "location_bar_edit_text", "url_field", "address_bar_edit_text", "search_box_text")
+        fun walk(n: AccessibilityNodeInfo?, d: Int): String? {
+            if (n == null || d > 30) return null
+            val id = n.viewIdResourceName?.substringAfterLast('/')
+            if (id != null && id in ids) n.text?.toString()?.let { return it }
+            for (i in 0 until n.childCount) walk(n.getChild(i), d + 1)?.let { return it }
+            return null
+        }
+        val raw = walk(root, 0)?.trim() ?: return null
+        val host = raw.removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore('?').removePrefix("www.").lowercase()
+        return host.takeIf { it.contains('.') && !it.contains(' ') }
+    }
+
+    /** Finds the username and password boxes on the current screen. */
+    fun loginFields(): Pair<AccessibilityNodeInfo?, AccessibilityNodeInfo?> {
+        val root = rootInActiveWindow ?: return null to null
+        val fields = ArrayList<AccessibilityNodeInfo>()
+        fun walk(n: AccessibilityNodeInfo?, d: Int) {
+            if (n == null || d > 40) return
+            if (n.isEditable && n.isVisibleToUser) fields.add(n)
+            for (i in 0 until n.childCount) walk(n.getChild(i), d + 1)
+        }
+        walk(root, 0)
+        val pwIdx = fields.indexOfFirst { it.isPassword }
+        val pw = if (pwIdx >= 0) fields[pwIdx] else null
+        val user = when {
+            pwIdx > 0 -> fields[pwIdx - 1]
+            pwIdx < 0 -> fields.firstOrNull()
+            else -> null
+        }
+        return user to pw
+    }
+
+    /** Types a fingerprint-approved login into the boxes. The password never leaves the phone. */
+    fun fillLogin(username: String?, password: CharArray?): String {
+        Thread.sleep(700) // let the picker close and the app come back
+        val (u, p) = loginFields()
+        var did = ""
+        if (u != null && !username.isNullOrEmpty()) {
+            u.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, username) })
+            did += "username"
+        }
+        if (p != null && password != null) {
+            val sb = java.lang.StringBuilder().append(password)
+            p.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, sb) })
+            sb.setLength(0)
+            did += if (did.isEmpty()) "password" else " and password"
+        }
+        password?.fill(' ')
+        return did
+    }
+
+    fun notifyOwner(title: String, body: String) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(NotificationChannel("alert", "Security alerts", NotificationManager.IMPORTANCE_HIGH))
+        val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val n = Notification.Builder(this, "alert").setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle(title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentIntent(open).setAutoCancel(true).build()
+        try { nm.notify((System.currentTimeMillis() % 100000).toInt() + 1000, n) } catch (_: SecurityException) {}
+    }
+
     fun currentApp(): String {
         val root = rootInActiveWindow ?: return "unknown"
         val pkg = root.packageName?.toString() ?: return "unknown"
@@ -238,6 +305,7 @@ class ControlService : AccessibilityService() {
         for ((kind, root) in roots) {
             if (kind == "keyboard") { sb.append("-- keyboard is open --\n"); continue }
             if (Guard.isBlocked(this, root.packageName?.toString())) { sb.append("-- protected app (hidden from AI) --\n"); continue }
+            if (root.packageName?.toString() == packageName) { sb.append("-- Phone Control (owner only) --\n"); continue }
             if (Guard.isAutofill(root.packageName?.toString())) { sb.append("-- saved-login picker (owner only) --\n"); continue }
             sb.append("-- $kind window: ${appLabel(root.packageName?.toString() ?: "?")} --\n")
             fun walk(n: AccessibilityNodeInfo, depth: Int) {

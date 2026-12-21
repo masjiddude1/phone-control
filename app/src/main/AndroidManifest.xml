@@ -26,6 +26,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".FillActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.phonecontrol.mcp.fill"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+
         <receiver android:name=".InstallReceiver" android:exported="false" />
         <receiver android:name=".ApprovalReceiver" android:exported="false" />
 

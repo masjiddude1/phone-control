@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var urlText: TextView
     private lateinit var tunnelStatus: TextView
     private lateinit var logText: TextView
+    private lateinit var vaultList: LinearLayout
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = object : Runnable {
         override fun run() { refreshLog(); refreshUrl(); handler.postDelayed(this, 1500) }
@@ -107,6 +108,13 @@ class MainActivity : Activity() {
             "It contains your secret key, so don't share it.", 13f, muted))
         c3.addView(button("New secret key") { confirmRegenerate() })
 
+        // --- Saved logins
+        val cv = card(root, "Saved logins")
+        vaultList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        cv.addView(text("Encrypted on this phone. Each use needs your fingerprint, and Claude never sees the passwords.", 13f, muted))
+        cv.addView(vaultList)
+        cv.addView(button("Add login") { addLoginDialog() })
+
         // --- Log
         val c4 = card(root, "Recent activity")
         logText = text("", 12f, muted).apply { typeface = Typeface.MONOSPACE }
@@ -134,6 +142,64 @@ class MainActivity : Activity() {
         enabledSwitch.isChecked = Prefs.enabled(this)
         refreshUrl()
         refreshLog()
+        refreshVault()
+    }
+
+    private fun refreshVault() {
+        vaultList.removeAllViews()
+        val list = Vault.entries(this)
+        if (!Vault.supported) { vaultList.addView(text("Needs Android 11 or newer.", 14f, bad)); return }
+        if (list.isEmpty()) vaultList.addView(text("None yet.", 14f, muted).also { it.setPadding(0, dp(6), 0, 0) })
+        list.forEach { e ->
+            vaultList.addView(text("• ${e.label} — ${e.username}   (hold to delete)", 15f, ink).apply {
+                setPadding(0, dp(8), 0, dp(4))
+                setOnLongClickListener {
+                    AlertDialog.Builder(this@MainActivity).setTitle("Delete ${e.label}?")
+                        .setPositiveButton("Delete") { _, _ -> Vault.delete(this@MainActivity, e.id); refreshVault() }
+                        .setNegativeButton("Cancel", null).show(); true
+                }
+            })
+        }
+    }
+
+    private fun addLoginDialog() {
+        if (!Vault.supported) { Toast.makeText(this, "Needs Android 11 or newer", Toast.LENGTH_SHORT).show(); return }
+        val apps = launchableAppsOf(this).filter { !Guard.isBlocked(this, it.second) && it.second != packageName }
+        val names = listOf("A website…") + apps.map { it.first }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val spinner = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, names)
+        }
+        val site = EditText(this).apply { hint = "Website name (e.g. instagram.com)"; setSingleLine() }
+        val user = EditText(this).apply { hint = "Username or email"; setSingleLine() }
+        val pass = EditText(this).apply {
+            hint = "Password"; setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                site.visibility = if (pos == 0) View.VISIBLE else View.GONE
+            }
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        }
+        box.addView(text("App", 13f, muted)); box.addView(spinner); box.addView(site); box.addView(user); box.addView(pass)
+        AlertDialog.Builder(this).setTitle("Add a login").setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                val pos = spinner.selectedItemPosition
+                val (target, label) = if (pos == 0) ("web:" + site.text.toString().trim().lowercase()) to site.text.toString().trim()
+                    else apps[pos - 1].second to apps[pos - 1].first
+                val pw = CharArray(pass.text.length).also { pass.text.getChars(0, pass.text.length, it, 0) }
+                pass.text.clear()
+                if (label.isEmpty() || pw.isEmpty()) { Toast.makeText(this, "Fill in every box", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                val cipher = try { Vault.encryptCipher() } catch (e: Exception) {
+                    Toast.makeText(this, "Set a screen lock first (${e.message})", Toast.LENGTH_LONG).show(); return@setPositiveButton
+                }
+                Biometric.authenticate(this, "Save login", label, cipher,
+                    onOk = { c -> Vault.add(this, c, target, label, user.text.toString().trim(), pw); refreshVault()
+                        Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show() },
+                    onFail = { msg -> pw.fill(' '); Toast.makeText(this, "Not saved: $msg", Toast.LENGTH_SHORT).show() })
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun connectorUrl(): String {
